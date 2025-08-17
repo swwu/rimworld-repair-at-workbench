@@ -1,5 +1,4 @@
 ﻿using HarmonyLib;
-using HugsLib;
 using RimWorld;
 using System;
 using System.Collections;
@@ -15,7 +14,7 @@ namespace RepairAtWorkbench
     /// <summary>
 	/// The hub of the mod. 
 	/// </summary>
-    public class RepairAtWorkbenchController : ModBase
+    public class RepairAtWorkbenchMod : Mod
     {
         public static float REPAIR_WORK_MULT = 0.1f;
         public static float REPAIR_INGREDIENT_MULT = 0.1f;
@@ -50,17 +49,20 @@ namespace RepairAtWorkbench
             }
         };
 
-        public override string ModIdentifier
+        public RepairAtWorkbenchMod(ModContentPack content) : base(content)
         {
-            get { return "swwu.RepairAtWorkbench";  }
+        }
 
+        public override string SettingsCategory()
+        {
+            return "swwu.RepairAtWorkbench".Translate();
         }
 
         public static void SetIngredientsForRepair(RecipeDef r, IEnumerable<ThingDef> thingDefs)
 		{
             r.ingredients.Clear();
 
-			IngredientCount ingredientCount = new IngredientCount();
+			var ingredientCount = new IngredientCount();
             ingredientCount.SetBaseCount(1);
 
 			foreach (var thingDef in thingDefs)
@@ -88,14 +90,7 @@ namespace RepairAtWorkbench
             }
             // the thing must be either apparel or a weapon
             ThingDef product = productAndCount.thingDef;
-            if (product == null || !(
-                product.IsApparel || product.IsWeapon
-                ))
-            {
-				return false;
-            }
-
-            return true;
+            return product != null && (product.IsApparel || product.IsWeapon);
         }
 
 
@@ -138,7 +133,7 @@ namespace RepairAtWorkbench
                 defName = "RAW_RepairAt_" + logicalName,
                 label = label,
                 jobString = "Repairing",
-                modContentPack = this.ModContentPack,
+                modContentPack = Content,
                 displayPriority = 0,
                 workAmount = 100,
                 workSpeedStat = StatDefOf.GeneralLaborSpeed,//firstRecipe.workSpeedStat,
@@ -192,9 +187,7 @@ namespace RepairAtWorkbench
             _allRecipesCached.SetValue(workBenchDef, null);
 		}
 
-		public override void DefsLoaded() {
-			if (!this.ModIsActive) return;
-
+		public void DefsLoaded() {
 			// defs are global and immutable in gameplay, so it's safe to use them
 			// as dictionary keys (as they will just be reference-compared)
 
@@ -203,7 +196,7 @@ namespace RepairAtWorkbench
 			var workbenchToWorkGiver = new Dictionary<ThingDef, WorkGiverDef>();
 
 			// find every workgiver type that uses bills and operates on workbenches
-			foreach (WorkGiverDef wgDef in DefDatabase<WorkGiverDef>.AllDefs)
+			foreach (var wgDef in DefDatabase<WorkGiverDef>.AllDefs)
 			{
 				if (wgDef.giverClass == typeof(WorkGiver_DoBill)
 					&& wgDef.fixedBillGiverDefs != null

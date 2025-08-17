@@ -15,9 +15,10 @@ namespace RepairAtWorkbench
     {
         readonly FieldInfo ApparelWornByCorpseInt = typeof(Apparel).GetField("wornByCorpseInt", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
 
-        protected override IEnumerable<Toil> MakeNewToils ()
+        protected override IEnumerable<Toil> MakeNewToils()
         {
-            AddEndCondition(delegate {
+            AddEndCondition(delegate
+            {
                 var thing = GetActor().jobs.curJob.GetTarget(BillGiverInd).Thing;
                 if (thing is Building && !thing.Spawned)
                 {
@@ -26,7 +27,8 @@ namespace RepairAtWorkbench
                 return JobCondition.Ongoing;
             });
             this.FailOnBurningImmobile(BillGiverInd);
-            this.FailOn(delegate {
+            this.FailOn(delegate
+            {
                 if (job.GetTarget(BillGiverInd).Thing is IBillGiver billGiver)
                 {
                     if (job.bill.DeletedOrDereferenced)
@@ -58,7 +60,6 @@ namespace RepairAtWorkbench
             yield return Toils_Reserve.Release(IngredientInd);
             yield return Toils_Reserve.Release(IngredientPlaceCellInd);
             yield return Toils_Reserve.Release(BillGiverInd);
-            yield break;
         }
 
         int costHitPointsPerCycle;
@@ -84,53 +85,63 @@ namespace RepairAtWorkbench
             var tableThing = job.GetTarget(BillGiverInd).Thing as Building_WorkTable;
             var refuelableComp = tableThing.GetComp<CompRefuelable>();
 
-            var toil = new Toil ();
-            toil.initAction = delegate {
+            var toil = new Toil();
+            toil.initAction = delegate
+            {
                 var objectThing = job.GetTarget(IngredientInd).Thing;
 
                 job.bill.Notify_DoBillStarted(pawn);
 
-                costHitPointsPerCycle = (int)(objectThing.MaxHitPoints * 0.05f / Settings.techCostFactor[objectThing.def.techLevel]);
+                costHitPointsPerCycle = Math.Max(1,
+                    (int)(objectThing.MaxHitPoints * 0.05f / Settings.techCostFactor[objectThing.def.techLevel]));
 
                 workCycleProgress = workCycle = Math.Max(job.bill.recipe.workAmount, 10f);
             };
-            toil.tickAction = delegate {
+            toil.tickAction = delegate
+            {
                 var objectThing = job.GetTarget(IngredientInd).Thing;
 
-                if (objectThing == null || objectThing.Destroyed) {
-                    pawn.jobs.EndCurrentJob (JobCondition.Incompletable);
+                if (objectThing == null || objectThing.Destroyed)
+                {
+                    pawn.jobs.EndCurrentJob(JobCondition.Incompletable);
                 }
 
-                workCycleProgress -= StatExtension.GetStatValue (pawn, StatDefOf.WorkToMake, true);
+                workCycleProgress -= StatExtension.GetStatValue(pawn, StatDefOf.WorkToMake, true);
 
-                tableThing.UsedThisTick ();
+                tableThing.UsedThisTick();
+            };
+            toil.tickIntervalAction = delegate (int delta)
+            {
+                var objectThing = job.GetTarget(IngredientInd).Thing;
 
-                if (! (tableThing.CurrentlyUsableForBills() && (refuelableComp == null || refuelableComp.HasFuel)) ) {
-                    pawn.jobs.EndCurrentJob (JobCondition.Incompletable);
+                if (!(tableThing.CurrentlyUsableForBills() && (refuelableComp == null || refuelableComp.HasFuel)))
+                {
+                    pawn.jobs.EndCurrentJob(JobCondition.Incompletable);
                 }
 
-                if (workCycleProgress <= 0) {
+                if (workCycleProgress <= 0)
+                {
                     int remainingHitPoints = objectThing.MaxHitPoints - objectThing.HitPoints;
-                    if (remainingHitPoints > 0) {
-                        objectThing.HitPoints += (int) Math.Min(remainingHitPoints, costHitPointsPerCycle);
+                    if (remainingHitPoints > 0)
+                    {
+                        objectThing.HitPoints += (int)Math.Min(remainingHitPoints, costHitPointsPerCycle);
                     }
 
-                    float skillPerc = 0.5f;
-
                     var skillDef = job.RecipeDef.workSkill;
-                    if (skillDef != null) {
-                        var skill = pawn.skills.GetSkill (skillDef);
+                    if (skillDef != null)
+                    {
+                        var skill = pawn.skills?.GetSkill(skillDef);
 
-                        if (skill != null) {
-                            skillPerc = (float)skill.Level / 20f;
-
-                            skill.Learn (0.11f * job.RecipeDef.workSkillLearnFactor);
+                        if (skill != null)
+                        {
+                            skill.Learn(0.1f * delta * job.RecipeDef.workSkillLearnFactor);
                         }
                     }
 
-                    pawn.GainComfortFromCellIfPossible ();
+                    pawn.GainComfortFromCellIfPossible(delta);
 
-                    if (objectThing.HitPoints == objectThing.MaxHitPoints) {
+                    if (objectThing.HitPoints == objectThing.MaxHitPoints)
+                    {
                         // fixed!
 
                         // removes deadman
@@ -138,50 +149,61 @@ namespace RepairAtWorkbench
                         //    ApparelWornByCorpseInt.SetValue(mendApparel, false);
                         //}
 
-                        var list = new List<Thing> ();
+                        var list = new List<Thing>();
                         list.Add(objectThing);
-                        job.bill.Notify_IterationCompleted (pawn, list);
+                        job.bill.Notify_IterationCompleted(pawn, list);
 
                         ReadyForNextToil();
 
-                    } else if (objectThing.HitPoints > objectThing.MaxHitPoints) {
+                    }
+                    else if (objectThing.HitPoints > objectThing.MaxHitPoints)
+                    {
                         Log.Error("MendAndRecycle :: This should never happen! HitPoints > MaxHitPoints");
-                        pawn.jobs.EndCurrentJob (JobCondition.Incompletable);
+                        pawn.jobs.EndCurrentJob(JobCondition.Incompletable);
                     }
 
                     workCycleProgress = workCycle;
                 }
             };
             toil.defaultCompleteMode = ToilCompleteMode.Never;
-            toil.WithEffect (() => job.bill.recipe.effectWorking, BillGiverInd);
-            toil.PlaySustainerOrSound (() => toil.actor.CurJob.bill.recipe.soundWorking);
-            toil.WithProgressBar(BillGiverInd, () => {
+            toil.WithEffect(() => job.bill.recipe.effectWorking, BillGiverInd);
+            toil.PlaySustainerOrSound(() => toil.actor.CurJob.bill.recipe.soundWorking);
+            toil.WithProgressBar(BillGiverInd, () =>
+            {
                 var objectThing = job.GetTarget(IngredientInd).Thing;
                 return (float)objectThing.HitPoints / (float)objectThing.MaxHitPoints;
             }, false, 0.5f);
-            toil.FailOn(() => {
-                var billGiver = job.GetTarget (BillGiverInd).Thing as IBillGiver;
+            toil.FailOn(() =>
+            {
+                var billGiver = job.GetTarget(BillGiverInd).Thing as IBillGiver;
 
-                return job.bill.suspended || job.bill.DeletedOrDereferenced || (billGiver != null && !billGiver.CurrentlyUsableForBills ());
+                return job.bill.suspended || job.bill.DeletedOrDereferenced || (billGiver != null && !billGiver.CurrentlyUsableForBills());
             });
             return toil;
         }
 
-        Toil Store ()
+        Toil Store()
         {
-            return new Toil () {
-                initAction = delegate {
-                    var objectThing = job.GetTarget (IngredientInd).Thing;
+            return new Toil()
+            {
+                initAction = delegate
+                {
+                    var objectThing = job.GetTarget(IngredientInd).Thing;
 
-                    if (job.bill.GetStoreMode () != BillStoreModeDefOf.DropOnFloor) {
+                    if (job.bill.GetStoreMode() != BillStoreModeDefOf.DropOnFloor)
+                    {
                         IntVec3 vec = IntVec3.Invalid;
                         if (job.bill.GetStoreMode() == BillStoreModeDefOf.BestStockpile)
                         {
-                            StoreUtility.TryFindBestBetterStoreCellFor(objectThing, pawn, pawn.Map, StoragePriority.Unstored, pawn.Faction, out vec, true);
+                            StoreUtility.TryFindBestBetterStoreCellFor(
+                                objectThing, pawn, pawn.Map, StoragePriority.Unstored, pawn.Faction,
+                                out vec);
                         }
                         else if (job.bill.GetStoreMode() == BillStoreModeDefOf.SpecificStockpile)
                         {
-                            StoreUtility.TryFindBestBetterStoreCellForIn(objectThing, pawn, pawn.Map, StoragePriority.Unstored, pawn.Faction, job.bill.GetStoreZone().slotGroup, out vec, true);
+                            StoreUtility.TryFindBestBetterStoreCellForIn(
+                                objectThing, pawn, pawn.Map, StoragePriority.Unstored, pawn.Faction,
+                                job.bill.GetSlotGroup(), out vec);
                         }
                         else
                         {
@@ -195,10 +217,10 @@ namespace RepairAtWorkbench
                             return;
                         }
                     }
-                    pawn.carryTracker.TryStartCarry (objectThing, objectThing.stackCount);
-                    pawn.carryTracker.TryDropCarriedThing (pawn.Position, ThingPlaceMode.Near, out objectThing);
+                    pawn.carryTracker.TryStartCarry(objectThing, objectThing.stackCount);
+                    pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out objectThing);
 
-                    pawn.jobs.EndCurrentJob (JobCondition.Succeeded);
+                    pawn.jobs.EndCurrentJob(JobCondition.Succeeded);
                 }
             };
         }
